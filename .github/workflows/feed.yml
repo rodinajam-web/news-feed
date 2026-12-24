@@ -2,7 +2,7 @@ name: Update the feed
 
 on:
   schedule:
-    - cron: "17,47 * * * *"   # not on the full hour, when GitHub is busiest
+    - cron: "11,41 * * * *"   # not on the full hour, when GitHub is busiest
   workflow_dispatch:
   push:
     branches: [main]
