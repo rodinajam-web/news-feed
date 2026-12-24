@@ -1,0 +1,106 @@
+import datetime as dt, json, os, sys, unittest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import collect as c
+
+SRC = {"name": "A", "folder": "News", "site": "https://a.example/"}
+
+
+def rss(items):
+    return ("<?xml version='1.0'?><rss><channel>" + "".join(items) + "</channel></rss>").encode()
+
+
+def item(sid, title, hours=1, **kw):
+    t = c.stamp(c.NOW - dt.timedelta(hours=hours))
+    return dict({"id": f"{sid}{title}"[:40], "s": sid, "f": "News", "h": title, "u": f"https://{sid}.example/{hash(title)}", "t": t, "x": "", "by": ""}, **kw)
+
+
+class Parse(unittest.TestCase):
+    def test_rss_atom_rdf_json(self):
+        r = c.parse_feed(rss(["<item><title>One &amp; two</title><link>/x?utm_source=q&amp;id=3</link><pubDate>Wed, 23 Dec 2026 10:00:00 GMT</pubDate><description>&lt;p&gt;Hi &lt;b&gt;you&lt;/b&gt;&lt;/p&gt;</description></item>"]), None, "https://a.example/feed")
+        self.assertEqual((r[0]["title"], r[0]["url"], r[0]["text"]), ("One & two", "https://a.example/x?utm_source=q&id=3", "Hi you"))
+        self.assertEqual(c.clean_url(r[0]["url"]), "https://a.example/x?id=3")
+        a = c.parse_feed(b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title type="html">T</title><link rel="self" href="s"/><link href="https://b.example/1"/><updated>2026-12-23T10:00:00Z</updated></entry></feed>', None, "https://b.example/")
+        self.assertEqual((a[0]["url"], a[0]["date"].hour), ("https://b.example/1", 10))
+        j = c.parse_feed(b'{"items":[{"url":"https://c.example/1","title":"J","date_published":"2026-12-23T10:00:00+01:00"}]}', None, "https://c.example/")
+        self.assertEqual(j[0]["date"].hour, 9)
+
+    def test_broken_and_hostile(self):
+        r = c.parse_feed(b"<rss><channel><item><title>A & B\x03 &nbsp;</title><link>https://a.example/1</link></item></channel></rss>", None, "https://a.example/")
+        self.assertEqual(r[0]["title"], "A & B")
+        with self.assertRaises(ValueError):
+            c.parse_feed(b"<!DOCTYPE x [<!ENTITY a 'b'>]><rss/>", None, "https://a.example/")
+        with self.assertRaises(Exception):
+            c.parse_feed(b"<html><body>no</body></html>", None, "https://a.example/")
+        self.assertEqual(c.parse_feed(rss(["<item><title>x</title><link>javascript:alert(1)</link></item>"]), None, "https://a.example/"), [])
+
+    def test_find_feeds_and_page(self):
+        self.assertEqual(c.find_feeds(b'<link rel="alternate" type="application/rss+xml" href="/f.xml"><link type="application/rss+xml" href="/comments/feed">', None, "https://a.example/"), ["https://a.example/f.xml"])
+        p = c.parse_page(b'<nav><h2>Menu thing</h2></nav><h2 id="dec">December 2026</h2><h2>Feedback</h2><h3><a href="/n">New model out</a></h3>', None, "https://a.example/log")
+        self.assertEqual([i["url"] for i in p], ["https://a.example/log#dec", "https://a.example/n"])
+
+
+class Merge(unittest.TestCase):
+    def test_undated_heading_never_returns_as_new(self):
+        fresh = [{"title": "Old heading", "url": "https://a.example/#1", "date": None, "text": "", "by": ""}]
+        kept, seen = c.merge(SRC, fresh, "page", [], {})
+        self.assertGreater(c.NOW - c.when(kept[0]["t"]), dt.timedelta(days=2))
+        long_ago = {k: c.stamp(c.NOW - dt.timedelta(days=90)) for k in seen}
+        kept, seen2 = c.merge(SRC, fresh, "page", [], long_ago)
+        self.assertEqual(seen2, long_ago)
+        self.assertEqual(kept[0]["t"], list(long_ago.values())[0])
+        more = fresh + [{"title": "Brand new one", "url": "https://a.example/#2", "date": None, "text": "", "by": ""}]
+        kept, _ = c.merge(SRC, more, "page", [], long_ago)
+        self.assertEqual((kept[0]["h"], kept[0]["t"]), ("Brand new one", c.stamp(c.NOW)))
+
+    def test_failed_source_keeps_items_and_second_run_is_same(self):
+        fresh = [{"title": f"T{n}", "url": f"https://a.example/{n}", "date": c.NOW - dt.timedelta(hours=n), "text": "", "by": ""} for n in range(60)]
+        a, _ = c.merge(SRC, fresh, "feed", [], {})
+        self.assertEqual(len(a), c.TOP_HOURS + 1)
+        self.assertEqual(c.merge(SRC, fresh, "feed", a, {})[0], a)
+        self.assertEqual(c.merge(SRC, [], "", a, {})[0], a)
+
+
+class Top(unittest.TestCase):
+    def cfg(self, names, **extra):
+        return {"topics": [{"name": "Claude", "words": ["claude"]}], "sources": [dict({"name": n, "folder": "News", "site": f"https://{n}.example/"}, **extra.get(n, {})) for n in names]}
+
+    def test_story_in_several_sources_wins(self):
+        items = [item("A", "Earthquake hits northern Chile, thousands evacuated"), item("B", "Thousands evacuated after earthquake in northern Chile", 3),
+                 item("C", "Chile earthquake: thousands evacuated from northern towns", 2), item("D", "Bank raises rates"), item("E", "Claude gets a new feature")]
+        items += [item("D", f"Filler story number {w}") for w in ("apple", "pear", "plum", "fig")]
+        top = c.pick_top(items, self.cfg("ABCDE"))
+        self.assertEqual(top[0]["in"], ["A", "B", "C"])
+        self.assertEqual(top[0]["why"], "In 3 of your sources")
+        self.assertEqual(top[1]["why"], "Topic you follow: Claude")
+
+    def test_two_editions_of_one_site_count_once(self):
+        items = [item("A", "Senate passes the budget bill tonight"), item("B", "Senate passes the budget bill tonight")]
+        cfg = self.cfg("AB", A={"group": "x"}, B={"group": "x"})
+        self.assertNotIn("2 of your", c.pick_top(items, cfg)[0]["why"])
+
+    def test_google_entry_counts_as_its_paper(self):
+        items = [item("A Europe", "Senate passes the budget bill tonight"), item("G", "Senate passes the budget bill tonight", by="A.com")]
+        cfg = self.cfg(["A Europe", "G"], G={"group": "google", "curated": True})
+        self.assertEqual(c.pick_top(items, cfg)[0]["in"], ["A Europe"])
+
+    def test_big_story_beats_variety(self):
+        items = [item(s, t) for t in ("Quake hits northern Chile coast towns", "Senate passes yearly budget bill tonight", "Rocket reaches lunar orbit after delay") for s in "ABC"]
+        self.assertEqual([len(t["in"]) for t in c.pick_top(items, self.cfg("ABC"))[:3]], [3, 3, 3])
+
+    def test_different_stories_stay_apart(self):
+        items = [item("A", "Ukraine says Russia attacked power grid in Kharkiv"), item("B", "Russia and Ukraine hold talks in Geneva on prisoners")]
+        self.assertEqual(len(c.group_stories(items)), 2)
+
+
+class Run(unittest.TestCase):
+    def test_every_configured_source_is_complete(self):
+        cfg = json.load(open(os.path.join(c.ROOT, "sources.json"), encoding="utf-8"))
+        names = [s["name"] for s in cfg["sources"]]
+        self.assertEqual(len(names), len(set(names)))
+        for s in cfg["sources"]:
+            self.assertIn(s["folder"], cfg["folders"])
+            self.assertTrue(s["site"].startswith("https://"))
+
+
+if __name__ == "__main__":
+    unittest.main()

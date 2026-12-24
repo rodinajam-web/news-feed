@@ -1,0 +1,51 @@
+name: Update the feed
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"   # not on the full hour, when GitHub is busiest
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["SOURCES_STATUS.md", "README.md"]
+
+permissions:
+  contents: write     # the daily status note
+  pages: write
+  id-token: write
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Collect new items
+        run: |
+          export PREVIOUS="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/feed.json"
+          python3 collect.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+      # Once a day the list of sources and their state is saved. It is a useful
+      # record, and it keeps the repository active: GitHub stops the schedule of
+      # a public repository after 60 days without activity.
+      - name: Save the state of the sources once a day
+        if: always()
+        continue-on-error: true
+        run: |
+          last=$(git log -1 --format=%ct -- SOURCES_STATUS.md)
+          if [ -f SOURCES_STATUS.md ] && [ $(( $(date +%s) - ${last:-0} )) -gt 72000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add SOURCES_STATUS.md
+            git commit -m "State of the sources $(date -u +%F)" && git push
+          fi
