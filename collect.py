@@ -117,6 +117,8 @@ def picture_url(url, base):
     url = url and url.strip() and web_url(html.unescape(url), base)
     if not url or len(url) > 900 or NOT_A_PICTURE.search(url):
         return None
+    if "/wp-content%2F" in url:                    # a feed that writes the whole address percent-encoded
+        url = urllib.parse.unquote(url).replace(" ", "%20")
     return "https://" + url[7:] if url.startswith("http://") else url
 
 
@@ -491,7 +493,8 @@ def group_stories(items):
 
 
 def add_pictures(items, top, cfg):
-    """Looks up the link preview for the items the front page shows, where the feed gave no good picture."""
+    """Looks up link previews: first for the items the front page shows, where the feed gave no good picture,
+    then, with the calls that are left, for the newest items without any picture, a few for each source."""
     wanted, per = {}, {}
     same = {i for t in top for i in t["same"]}
     for i in sorted(items, key=lambda i: i["t"], reverse=True):
@@ -501,6 +504,15 @@ def add_pictures(items, top, cfg):
             per[i["f"]], per[i["f"], i["s"]] = n + 1, m + 1
         if (front or i["id"] in same) and (not i.get("p") or i.get("z")) and not i.get("q") \
                 and "news.google.com" not in i["u"]:
+            wanted[i["id"]] = i
+
+    paid, fill = {s["name"] for s in cfg["sources"] if s.get("paid")}, {}
+    for i in sorted(items, key=lambda i: i["t"], reverse=True):
+        if len(wanted) >= MAX_PREVIEWS:
+            break
+        if i["id"] not in wanted and not i.get("p") and not i.get("q") and i["s"] not in paid \
+                and "news.google.com" not in i["u"] and fill.get(i["s"], 0) < 5:
+            fill[i["s"]] = fill.get(i["s"], 0) + 1
             wanted[i["id"]] = i
 
     def look(i):

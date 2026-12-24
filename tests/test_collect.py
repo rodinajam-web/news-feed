@@ -89,6 +89,23 @@ class Pictures(unittest.TestCase):
         self.assertEqual((b[0]["p"], b[0]["q"]), ("https://p.example/1.jpg", 1))
 
 
+    def test_encoded_address_is_opened_up(self):
+        self.assertEqual(c.picture_url("https://a.com/wp-content%2Fuploads%2Fx.jpg?quality%3D90%26strip%3Dall", "https://a.com/"),
+                         "https://a.com/wp-content/uploads/x.jpg?quality=90&strip=all")
+
+    def test_spare_previews_go_to_items_without_picture(self):
+        items = [dict(item("A", f"Story number {n}"), id=str(n), u=f"https://a.com/{n}", t=n, q=0) for n in range(20)]
+        asked, real = [], c.preview_picture
+        c.preview_picture = lambda u: asked.append(u) or "https://a.com/p.jpg"
+        try:
+            c.add_pictures(items, [], {"sources": [{"name": "A"}]})
+        finally:
+            c.preview_picture = real
+        self.assertEqual(len(asked), 2 + 5)
+        self.assertEqual(sum(bool(i.get("p")) for i in items), 7)
+        self.assertTrue(items[19].get("p") and not items[0].get("p"))
+
+
 class Merge(unittest.TestCase):
     def test_undated_heading_never_returns_as_new(self):
         fresh = [{"title": "Old heading", "url": "https://a.example/#1", "date": None, "text": "", "by": ""}]
