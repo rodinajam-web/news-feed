@@ -36,6 +36,7 @@ KEEP_NEWEST = 100
 KEEP_ALWAYS = 2          # a source that writes rarely still shows its newest items
 TOP_HOURS = 36
 TOP_COUNT = 10
+MAX_PREVIEWS = 80
 
 
 # ---------- fetching ----------
@@ -43,15 +44,15 @@ TOP_COUNT = 10
 SEARCH_TURN = threading.Semaphore(1)     # Google News refuses many searches at once
 
 
-def fetch(url, timeout=20):
+def fetch(url, timeout=20, most=MAX_BYTES):
     if url.startswith("https://news.google.com/rss/search"):
         with SEARCH_TURN:
             time.sleep(1.5)
-            return fetch_now(url, timeout)
-    return fetch_now(url, timeout)
+            return fetch_now(url, timeout, most)
+    return fetch_now(url, timeout, most)
 
 
-def fetch_now(url, timeout):
+def fetch_now(url, timeout, most):
     req = urllib.request.Request(url, headers={
         "User-Agent": AGENT,
         "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5",
@@ -59,9 +60,11 @@ def fetch_now(url, timeout):
         "Accept-Language": "en,cs;q=0.8",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise ValueError("answer too large")
+        raw = r.read(most + 1)
+        if len(raw) > most:
+            if most == MAX_BYTES:
+                raise ValueError("answer too large")
+            raw = raw[:most]                       # the start of the page is enough
         enc = (r.headers.get("Content-Encoding") or "").lower()
         if enc == "gzip":
             raw = zlib.decompressobj(31).decompress(raw, MAX_BYTES)
@@ -106,6 +109,64 @@ def parse_date(text):
     return min(d, NOW)
 
 
+NOT_A_PICTURE = re.compile(r"(?i)\.(gif|svg|mp3|mp4|m4a|pdf)([?#]|$)|gravatar|feedburner|/avatar|pixel|spacer|emoji|logo|favicon|/icons?/|badge|doubleclick|share-?button")
+
+
+def picture_url(url, base):
+    """An https address of a picture, or None. Tracking dots, logos and icons are left out."""
+    url = url and url.strip() and web_url(html.unescape(url), base)
+    if not url or len(url) > 900 or NOT_A_PICTURE.search(url):
+        return None
+    return "https://" + url[7:] if url.startswith("http://") else url
+
+
+def number(text):
+    m = re.match(r"\s*(\d+)", text or "")
+    return int(m[1]) if m else None
+
+
+def feed_picture(node, base):
+    """The picture that a feed offers with an item: (address, is it small)."""
+    found = []
+    for n in node.iter():
+        name, url, kind = local(n.tag), n.get("url") or n.get("href"), (n.get("type") or "") + (n.get("medium") or "")
+        if name in ("thumbnail", "enclosure", "content") and url or name == "link" and n.get("rel") == "enclosure":
+            if name == "thumbnail" or "image" in kind or re.search(r"(?i)\.(jpe?g|png|webp|avif)([?#]|$)", url):
+                found.append((picture_url(url, base), number(n.get("width"))))
+        elif name == "image" and not found:
+            found.append((picture_url(n.text if (n.text or "").strip() else n.findtext("url"), base), None))
+    if not any(u for u, w in found):
+        for n in node:
+            if local(n.tag) in ("encoded", "content", "description", "summary"):
+                for tag in re.findall(r"(?is)<img\b[^>]*>", "".join(n.itertext()))[:4]:
+                    src = re.search(r"(?is)\bsrc\s*=\s*[\"']([^\"']+)", tag)
+                    wide = re.search(r"(?i)\bwidth\s*=\s*[\"']?(\d+)", tag)
+                    found.append((picture_url(src and src[1], base), number(wide and wide[1])))
+    found = [(u, w) for u, w in found if u and not (w and w < 120)]
+    if not found:
+        return None, False
+    enough = sorted((f for f in found if f[1] and f[1] >= 480), key=lambda f: f[1])
+    known = sorted((f for f in found if f[1]), key=lambda f: -f[1])
+    url, wide = (enough or [f for f in found if not f[1]] or known)[0]
+    # Without a stated width, an address can still tell that it is a thumbnail.
+    small = wide < 480 if wide else bool(re.search(r"(?i)thumb|small|maly|nahled|[-_/]\d{2,3}x\d{2,3}\b", url))
+    return url, small
+
+
+def preview_picture(url):
+    """The picture a page names for its own link preview."""
+    raw, cs, base = fetch(url, 12, 400_000)
+    text = raw.decode(cs or "utf-8", "replace")
+    for name in ("og:image:secure_url", "og:image", "twitter:image"):
+        for tag in re.findall(r"(?is)<meta\b[^>]*>", text):
+            if re.search(r"(?i)(property|name)\s*=\s*[\"']" + re.escape(name) + r"[\"']", tag):
+                m = re.search(r"(?is)\bcontent\s*=\s*(\"[^\"]+\"|'[^']+')", tag)
+                pic = m and picture_url(m[1][1:-1], base)
+                if pic:
+                    return pic
+    return None
+
+
 def web_url(url, base):
     url = urllib.parse.urljoin(base, (url or "").strip())
     return url if url.lower().startswith(("http://", "https://")) else None
@@ -140,6 +201,8 @@ def parse_feed(raw, charset, base):
         link = None
         for c in node:
             name = local(c.tag)
+            if c.get("url") and name != "source":  # a picture or sound, not a text
+                continue
             if name == "link":
                 href = c.get("href")
                 if href:
@@ -155,7 +218,9 @@ def parse_feed(raw, charset, base):
         link = web_url(link, base)
         if not title or not link:
             continue
+        pic, small = feed_picture(node, base)
         out.append({
+            "pic": pic, "small": small,
             "title": title,
             "url": link,
             "date": parse_date(got.get("pubdate") or got.get("published") or got.get("date") or got.get("updated")),
@@ -173,7 +238,8 @@ def parse_json_feed(raw, base):
         title = plain(it.get("title"))
         if link and title:
             out.append({"title": title, "url": link, "date": parse_date(it.get("date_published")),
-                        "text": plain(it.get("summary") or it.get("content_text") or it.get("content_html"), 180), "by": ""})
+                        "text": plain(it.get("summary") or it.get("content_text") or it.get("content_html"), 180), "by": "",
+                        "pic": picture_url(it.get("image") or it.get("banner_image"), base)})
     return out
 
 
@@ -353,6 +419,14 @@ def merge(src, fresh, how, old, first_seen):
             text = ""
         out[ident] = {"id": ident, "s": src["name"], "f": src["folder"], "h": title, "u": clean_url(it["url"]), "t": stamp(date), "x": text, "by": by,
                       "c": prev.get("c", prev["t"]) if prev else stamp(NOW)}
+        # p: the picture, z: it is small, q: the page was already asked for a better one.
+        if it.get("pic"):
+            out[ident].update({"p": it["pic"], "z": 1} if it.get("small") else {"p": it["pic"]})
+        if prev and prev.get("q"):
+            out[ident]["q"] = 1
+            if prev.get("p") and not prev.get("z"):
+                out[ident]["p"] = prev["p"]
+                out[ident].pop("z", None)
     for ident, o in known.items():
         out.setdefault(ident, dict(o, f=src["folder"]))
     items = sorted(out.values(), key=lambda i: i["t"], reverse=True)[:KEEP_NEWEST]
@@ -416,6 +490,45 @@ def group_stories(items):
     return [[items[i] for i in s] for s in members.values()]
 
 
+def add_pictures(items, top, cfg):
+    """Looks up the link preview for the items the front page shows, where the feed gave no good picture."""
+    wanted, per = {}, {}
+    same = {i for t in top for i in t["same"]}
+    for i in sorted(items, key=lambda i: i["t"], reverse=True):
+        n, m = per.get(i["f"], 0), per.get((i["f"], i["s"]), 0)
+        front = n < 7 and m < 2
+        if front:
+            per[i["f"]], per[i["f"], i["s"]] = n + 1, m + 1
+        if (front or i["id"] in same) and (not i.get("p") or i.get("z")) and not i.get("q") \
+                and "news.google.com" not in i["u"]:
+            wanted[i["id"]] = i
+
+    def look(i):
+        try:
+            pic = preview_picture(i["u"])
+            if pic:
+                i["p"] = pic
+                i.pop("z", None)
+        except Exception:                          # no picture is fine
+            pass
+        i["q"] = 1
+
+    with cf.ThreadPoolExecutor(12) as pool:
+        list(pool.map(look, list(wanted.values())[:MAX_PREVIEWS]))
+    print(f"{min(len(wanted), MAX_PREVIEWS)} link previews read")
+
+
+def drop_repeated(items):
+    """A picture that one source gives to three or more stories is its logo or a stand-in."""
+    count = {}
+    for i in items:
+        if i.get("p"):
+            count[i["s"], i["p"]] = count.get((i["s"], i["p"]), 0) + 1
+    for i in items:
+        if i.get("p") and count[i["s"], i["p"]] >= 3:
+            del i["p"]
+
+
 def topic_of(text, topics):
     t = " " + re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()) + " "
     for topic in topics:
@@ -449,7 +562,7 @@ def pick_top(items, cfg):
         for i in story:
             outlets.setdefault(outlet(i), i)
         # The version to open: a free one, from the site itself rather than a list of links.
-        lead = min(story, key=lambda i: (bool(srcs[i["s"]].get("curated")), bool(srcs[i["s"]].get("paid")), -len(i["x"]), i["t"]))
+        lead = min(story, key=lambda i: (bool(srcs[i["s"]].get("curated")), bool(srcs[i["s"]].get("paid")), not i.get("p") or bool(i.get("z")), -len(i["x"]), i["t"]))
         topic = topic_of(lead["h"], cfg["topics"])
         rare = per_week.get(lead["s"], 0) <= 3 and not srcs[lead["s"]].get("curated")
         age = min((NOW - when(i["t"])).total_seconds() / 3600 for i in story)
@@ -529,7 +642,8 @@ def main():
             undated[src["name"]] = seen
         items += kept
         good += bool(fresh)
-        health.append({"s": src["name"], "f": src["folder"], "u": src["site"], "paid": bool(src.get("paid")), "ok": bool(fresh), "how": how,
+        health.append({"s": src["name"], "f": src["folder"], "u": src["site"], "paid": bool(src.get("paid")),
+                       "color": src.get("color"), "type": src.get("type"), "ok": bool(fresh), "how": how,
                        "n": len(kept), "last": stamp(NOW) if fresh else old_health.get(src["name"], {}).get("last"),
                        "tried": tried})
         print(f"{'ok  ' if fresh else 'FAIL'} {src['folder']:<7}{src['name']:<32}{len(fresh):>4}  {how}")
@@ -540,6 +654,11 @@ def main():
         print("Too few sources answered; the page is left as it was.")
         return 1
 
+    add_pictures(items, pick_top(items, cfg), cfg)
+    drop_repeated(items)
+    for s in cfg["sources"]:
+        mine = [i for i in items if i["s"] == s["name"]]
+        print(f"pictures {s['name']}: {sum(bool(i.get('p')) for i in mine)} of {len(mine)}, small {sum(bool(i.get('z')) for i in mine)}")
     shown = drop_doubles(items)
     top = pick_top(items, cfg)
     ids = {i["id"] for i in shown}

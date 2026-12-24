@@ -40,30 +40,60 @@
   function isNew(i) { return since > 0 && time(i.c || i.t) > since && !read[i.id]; }
   function fold(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
   function safe(u) { return /^https?:\/\//i.test(u) ? u : "#"; }
-  function paid(name) { return data.health.some(function (h) { return h.s === name && h.paid; }); }
 
-  function link(i, meta, withText) {
-    var a = el("a");
-    a.href = safe(i.u); a.target = "_blank"; a.rel = "noopener noreferrer";
-    a.appendChild(el("div", "t", i.h));
-    if (withText && i.x) a.appendChild(el("div", "x", i.x));
-    a.appendChild(el("div", "m", meta));
-    a.addEventListener("click", function () {
-      read[i.id] = 1;
-      store.set("read", Object.keys(read).slice(-3000));
-      document.querySelectorAll('[data-id="' + i.id + '"]').forEach(function (n) { n.classList.add("read"); n.classList.remove("new"); });
-      drawTabs();
-    });
-    return a;
+  // How a source looks: its colour, the ink that reads on it, and its kind of type.
+  var looks = {}, SPARE = ["#3D5A80", "#7B2D26", "#2F6F4E", "#6A4C93", "#9A6A00", "#37474F"], TYPES = { plain: 1, serif: 1, display: 1, narrow: 1, mono: 1 };
+  function inkOn(hex) {
+    var l = [1, 3, 5].map(function (n) { var v = parseInt(hex.substr(n, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    var lum = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+    return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.058 ? "#FFFFFF" : "#14201D";
   }
-  function row(i, withText) {
-    var li = el("li", "item" + (read[i.id] ? " read" : isNew(i) ? " new" : ""));
-    li.dataset.id = i.id;
-    li.appendChild(link(i, i.s + (i.by ? " (" + i.by + ")" : "") + ", " + ago(i.t) + (paid(i.s) ? ", subscription" : ""), withText));
+  function learnLooks() {
+    looks = {};
+    data.health.forEach(function (h) {
+      var sum = 0; for (var n = 0; n < h.s.length; n++) sum += h.s.charCodeAt(n);
+      var c = /^#[0-9a-f]{6}$/i.test(h.color || "") ? h.color : SPARE[sum % SPARE.length];
+      looks[h.s] = { c: c, i: inkOn(c), f: "f-" + (TYPES[h.type] ? h.type : "plain"), paid: h.paid };
+    });
+  }
+  function lookOf(name) { return looks[name] || { c: "#56645F", i: "#FFFFFF", f: "f-plain" }; }
+  function tint(n, name) { var l = lookOf(name); n.style.setProperty("--c", l.c); n.style.setProperty("--i", l.i); return n; }
+  function plate(name, own) { return tint(el("span", "plate " + lookOf(name).f + (own ? " own" : ""), name), name); }
+
+  function markRead(i) {
+    read[i.id] = 1;
+    store.set("read", Object.keys(read).slice(-3000));
+    document.querySelectorAll('[data-id="' + i.id + '"]').forEach(function (n) { n.classList.add("read"); n.classList.remove("new"); });
+    drawTabs();
+  }
+  /* One story. o: tag, cls, no (rank), others (more sources with the same story), text, why, eager */
+  function story(i, o) {
+    var big = o.cls === "lead" || o.cls === "feature", p = big && i.z ? "" : i.p;   // a small picture is not blown up
+    var li = el(o.tag || "li", "story " + o.cls + (p ? " pic" : " nopic") + (read[i.id] ? " read" : isNew(i) ? " new" : ""));
+    li.dataset.id = i.id; tint(li, i.s);
+    var a = el("a"); a.href = safe(i.u); a.target = "_blank"; a.rel = "noopener noreferrer";
+    if (p) {
+      var shot = el("div", "shot"), img = el("img");
+      img.alt = ""; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+      if (!o.eager) img.loading = "lazy";
+      img.addEventListener("error", function () { shot.remove(); li.classList.remove("pic"); li.classList.add("nopic"); });
+      img.src = p; shot.appendChild(img); a.appendChild(shot);
+    }
+    var body = el("div", "body"), plates = el("div", "plates"), others = o.others || [];
+    if (o.no) plates.appendChild(el("span", "no", o.no));
+    plates.appendChild(plate(i.s, true));
+    body.appendChild(plates);
+    body.appendChild(el("div", "t " + lookOf(i.s).f, i.h));
+    if (o.text && i.x) body.appendChild(el("div", "x", i.x));
+    body.appendChild(el("div", "m", [i.by, ago(i.t), lookOf(i.s).paid ? "subscription" : "", o.why].filter(Boolean).join(", ")));
+    if (others.length) body.appendChild(el("div", "m also", "Also in " + listNames(others)));
+    a.appendChild(body);
+    a.addEventListener("click", function () { markRead(i); });
+    li.appendChild(a);
     return li;
   }
   function listNames(a) {
-    if (a.length > 4) return a.slice(0, 3).join(", ") + " and " + (a.length - 3) + " more";
+    if (a.length > 3) return a.slice(0, 2).join(", ") + " and " + (a.length - 2) + " more";
     return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
   }
 
@@ -90,49 +120,50 @@
   }
 
   function drawHome(main) {
-    var home = el("div", "home"), byId = {};
+    var byId = {}, inTop = {};
     data.items.forEach(function (i) { byId[i.id] = i; });
-    var top = el("section", "top");
+    var top = el("section", "top"), ol = el("ol");
     top.appendChild(el("h2", "", "Top " + data.top.length));
-    var ol = el("ol");
     data.top.forEach(function (t, n) {
       var i = byId[t.id]; if (!i) return;
-      var li = el("li", read[i.id] ? "read" : ""); li.dataset.id = i.id;
-      li.appendChild(el("span", "no", n + 1));
-      li.appendChild(link(i, t.in.length > 1 ? "Reported by " + listNames(t.in) : (i.by || i.s) + ", " + ago(i.t) + ". " + t.why));
-      ol.appendChild(li);
+      t.same.forEach(function (id) { inTop[id] = 1; });
+      var others = t.in.filter(function (s) { return s !== i.s && s !== i.by; });
+      ol.appendChild(story(i, { cls: n ? "row" : "lead", no: n + 1, others: others, text: !n || !i.p, eager: n < 2, why: t.in.length < 2 && /^Topic/.test(t.why) ? t.why.replace(/^Topic you follow: /, "about ") : "" }));
     });
-    top.appendChild(ol); home.appendChild(top);
+    top.appendChild(ol); main.appendChild(top);
 
-    var right = el("div"), inTop = {};
-    data.top.forEach(function (t) { t.same.forEach(function (id) { inTop[id] = 1; }); });
     data.folders.forEach(function (f) {
       // The newest items, at most two from one source, so a busy site does not fill the folder.
       var per = {}, pick = [], all = data.items.filter(function (i) { return i.f === f; });
       all.forEach(function (i) {
-        if (pick.length < 5 && !inTop[i.id] && (per[i.s] || 0) < 2) { per[i.s] = (per[i.s] || 0) + 1; pick.push(i); }
+        if (pick.length < 6 && !inTop[i.id] && (per[i.s] || 0) < 2) { per[i.s] = (per[i.s] || 0) + 1; pick.push(i); }
       });
       if (!pick.length) return;
-      var s = el("section", "sec"), ul = el("ul");
+      var s = el("section", "sec"), split = el("div", "split"), ul = el("ul");
+      var big = pick.filter(function (i) { return i.p && !i.z; })[0];
       s.appendChild(el("h2", "", f));
-      pick.forEach(function (i) { ul.appendChild(row(i)); });
-      s.appendChild(ul);
+      if (big) split.appendChild(story(big, { tag: "div", cls: "feature", text: true })); else split.className = "split flat";
+      pick.forEach(function (i) { if (i !== big) ul.appendChild(story(i, { cls: "row" })); });
+      split.appendChild(ul); s.appendChild(split);
       if (all.length > pick.length) {
         var b = el("button", "more", "Show all " + all.length + " in " + f);
         b.type = "button"; b.addEventListener("click", function () { show(f); });
         s.appendChild(b);
       }
-      right.appendChild(s);
+      main.appendChild(s);
     });
-    home.appendChild(right); main.appendChild(home);
   }
 
   function drawStream(main, items) {
     var box = el("div", "stream"), day = "", ul = null;
+    // In a folder the newest story with a good picture opens the page.
+    var big = query ? null : items.slice(0, 8).filter(function (i) { return i.p && !i.z; })[0];
+    if (big) box.appendChild(story(big, { tag: "div", cls: "feature", text: true, eager: true }));
     items.slice(0, limit).forEach(function (i) {
+      if (i === big) return;
       var d = dayName(i.t);
       if (d !== day) { day = d; box.appendChild(el("h3", "day", d)); ul = el("ul"); box.appendChild(ul); }
-      ul.appendChild(row(i, true));
+      ul.appendChild(story(i, { cls: "row", text: true }));
     });
     if (items.length > limit) {
       var b = el("button", "more", "Show older items"); b.type = "button";
@@ -161,7 +192,8 @@
     if (names.length > 1) {
       var chips = el("div", "chips");
       ["All"].concat(names).forEach(function (n) {
-        var c = el("button", "chip", n); c.type = "button";
+        var c = el("button", "chip" + (n === "All" ? "" : " " + lookOf(n).f), n); c.type = "button";
+        if (n !== "All") tint(c, n);
         c.setAttribute("aria-pressed", String((source || "All") === n));
         c.addEventListener("click", function () { source = n === "All" ? "" : n; limit = 60; draw(); });
         chips.appendChild(c);
@@ -183,7 +215,7 @@
     d.appendChild(el("summary", "", data.health.length - bad + " of " + data.health.length + " sources answered at the last update"));
     var ul = el("ul", "srcs");
     data.health.forEach(function (h) {
-      var li = el("li"), a = el("a", "", h.s);
+      var li = el("li"), a = el("a"); a.appendChild(plate(h.s));
       a.href = safe(h.u); a.target = "_blank"; a.rel = "noopener noreferrer";
       li.appendChild(a);
       if (!h.ok) { li.appendChild(document.createTextNode(" ")); li.appendChild(el("span", "bad", h.last ? "no answer since " + ago(h.last).replace(" ago", "") : "no answer")); }
@@ -198,7 +230,7 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
         var changed = !data || d.made !== data.made;
-        data = d; visit(); drawStatus(); drawFoot();
+        data = d; learnLooks(); visit(); drawStatus(); drawFoot();
         if (changed) draw(); else drawTabs();
       })
       .catch(function () {

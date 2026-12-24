@@ -50,6 +50,45 @@ class Parse(unittest.TestCase):
             self.assertNotIn("answered", c.why(e))
 
 
+class Pictures(unittest.TestCase):
+    def pic(self, inner):
+        raw = f'<rss xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:itunes="i"><channel><item><title>T</title><link>https://a.example/1</link>{inner}</item></channel></rss>'
+        i = c.parse_feed(raw.encode(), None, "https://a.example/")[0]
+        return i["pic"], i["small"], i["text"]
+
+    def test_picks_a_fitting_size(self):
+        self.assertEqual(self.pic('<media:group><media:content url="https://p.example/2000.jpg" width="2000"/><media:content url="https://p.example/600.jpg" width="600"/></media:group><media:thumbnail url="https://p.example/t.jpg" width="140"/>')[:2], ("https://p.example/600.jpg", False))
+        self.assertEqual(self.pic('<media:thumbnail url="https://p.example/240.jpg" width="240"/>')[:2], ("https://p.example/240.jpg", True))
+        self.assertEqual(self.pic('<enclosure url="http://p.example/a.jpg" type="image/jpeg"/>')[0], "https://p.example/a.jpg")
+
+    def test_picture_inside_the_text(self):
+        got = self.pic('<description>&lt;img src="https://p.example/x.png?a=1&amp;amp;b=2"&gt; Hello there</description>')
+        self.assertEqual((got[0], got[2]), ("https://p.example/x.png?a=1&b=2", "Hello there"))
+
+    def test_leaves_out_what_is_no_picture(self):
+        for x in ('<enclosure url="https://p.example/a.mp3" type="audio/mpeg"/>', '<itunes:image href="https://p.example/c.jpg"/>', "<image></image>",
+                  '<description>&lt;img src="https://p.example/dot.gif" width="1"&gt;</description>', '<media:content url="https://p.example/site-logo.png" medium="image"/>', ""):
+            self.assertIsNone(self.pic(x)[0], x)
+
+    def test_link_preview_and_stand_ins(self):
+        old = c.fetch
+        c.fetch = lambda *a: (b'<meta content="/big.jpg?w=1&amp;h=2" property="og:image">', None, "https://a.example/1")
+        try:
+            self.assertEqual(c.preview_picture("https://a.example/1"), "https://a.example/big.jpg?w=1&h=2")
+        finally:
+            c.fetch = old
+        items = [item("A", str(n), p="https://p.example/same.jpg") for n in range(3)] + [item("A", "x", p="https://p.example/own.jpg")]
+        c.drop_repeated(items)
+        self.assertEqual([i.get("p") for i in items], [None, None, None, "https://p.example/own.jpg"])
+
+    def test_preview_is_looked_up_once(self):
+        fresh = [{"title": "T", "url": "https://a.example/1", "date": c.NOW, "text": "", "by": "", "pic": None}]
+        a, _ = c.merge(SRC, fresh, "feed", [], {})
+        a[0].update(p="https://p.example/1.jpg", q=1)
+        b, _ = c.merge(SRC, fresh, "feed", a, {})
+        self.assertEqual((b[0]["p"], b[0]["q"]), ("https://p.example/1.jpg", 1))
+
+
 class Merge(unittest.TestCase):
     def test_undated_heading_never_returns_as_new(self):
         fresh = [{"title": "Old heading", "url": "https://a.example/#1", "date": None, "text": "", "by": ""}]
