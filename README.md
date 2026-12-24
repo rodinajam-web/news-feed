@@ -1,6 +1,6 @@
 # My Feed
 
-A small page of new items from a list of sites. GitHub runs `collect.py` twice an hour and publishes the `site` folder.
+A small page of new items from a list of sites. GitHub runs `collect.py` twice an hour and publishes the `site` folder. Each run also starts the next one, because GitHub starts scheduled runs late or not at all in a new repository; this needs the wait timer of 30 minutes on the environment `pause` (Settings, Environments).
 Nothing else is needed: no server, no paid service, no packages to update.
 
 - **Add or remove a site, folder or topic:** edit `sources.json`. A new site needs only `name`, `folder` and `site`; the program looks for its feed by itself.

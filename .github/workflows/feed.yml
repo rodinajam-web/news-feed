@@ -13,13 +13,12 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: feed
-  cancel-in-progress: false
-
 jobs:
   update:
     runs-on: ubuntu-latest
+    concurrency:
+      group: feed
+      cancel-in-progress: false
     timeout-minutes: 15
     environment:
       name: github-pages
@@ -48,4 +47,42 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add SOURCES_STATUS.md
             git commit -m "State of the sources $(date -u +%F)" && git push
+          fi
+
+  # GitHub's own schedule starts late or not at all in a new repository, so each
+  # run also starts the next one. The environment "pause" has a wait timer of 30
+  # minutes (Settings, Environments, pause), and waiting uses no machine.
+  # Only the newest run goes on, so there is never more than one chain, and
+  # without the wait timer nothing is started, so it can never run in a circle.
+  next:
+    needs: update
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: pause
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions"
+          newest=$(gh api "$runs/workflows/feed.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          began=$(gh api "$runs/runs/$GITHUB_RUN_ID" --jq '.run_started_at')
+          age=$(( $(date +%s) - $(date -d "$began" +%s) ))
+          if [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            echo "A newer run goes on from here."
+          elif [ "$age" -lt 1200 ]; then
+            echo "Only $age seconds since the start: the wait timer of the environment 'pause' is not set, so nothing is started."
+          else
+            for try in 1 2 3; do
+              if gh api -X POST "$runs/workflows/feed.yml/dispatches" -f ref="$GITHUB_REF_NAME"; then
+                echo "Next update started after $age seconds."
+                exit 0
+              fi
+              sleep 20
+            done
+            exit 1
           fi
