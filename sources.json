@@ -33,7 +33,7 @@
     {"name": "Seznam Zpravy", "folder": "CZ", "site": "https://www.seznamzpravy.cz/", "lang": "cs", "feeds": ["https://www.seznamzpravy.cz/rss"]},
 
     {"name": "One Useful Thing", "folder": "AI", "site": "https://www.oneusefulthing.org/", "feeds": ["https://www.oneusefulthing.org/feed"], "search": ""},
-    {"name": "Superhuman AI", "folder": "AI", "site": "https://www.superhuman.ai/", "feeds": ["https://rss.beehiiv.com/feeds/superhuman.xml"], "search": ""},
+    {"name": "Superhuman AI", "folder": "AI", "site": "https://www.superhuman.ai/", "feeds": [], "page": "https://www.superhuman.ai/", "links": "/p/", "search": ""},
     {"name": "Simon Willison", "folder": "AI", "site": "https://simonwillison.net/", "feeds": ["https://simonwillison.net/atom/everything/"]},
     {"name": "Claude changelog", "folder": "AI", "site": "https://claude.com/changelog", "feeds": [], "page": "https://claude.com/changelog", "search": ""},
     {"name": "Artificial Analysis", "folder": "AI", "site": "https://artificialanalysis.ai/models", "feeds": ["https://artificialanalysis.ai/feed.xml", "https://artificialanalysis.ai/rss.xml"], "page": "https://artificialanalysis.ai/articles", "search": ""},
@@ -51,7 +51,7 @@
     {"name": "Lupa.cz", "folder": "Tech", "site": "https://www.lupa.cz/", "lang": "cs", "feeds": ["https://www.lupa.cz/rss/clanky/", "https://www.lupa.cz/rss/aktuality/"]},
 
     {"name": "Microsoft 365 Roadmap", "folder": "MS", "site": "https://www.microsoft.com/en-us/microsoft-365/roadmap", "feeds": ["https://www.microsoft.com/releasecommunications/api/v2/m365/rss", "https://www.microsoft.com/microsoft-365/RoadmapFeatureRSS"], "search": ""},
-    {"name": "Microsoft 365 Copilot Blog", "folder": "MS", "site": "https://techcommunity.microsoft.com/category/microsoft365copilot/blog/microsoft365copilotblog", "feeds": ["https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=Microsoft365CopilotBlog"], "search": ""},
+    {"name": "Microsoft 365 Copilot Blog", "folder": "MS", "site": "https://techcommunity.microsoft.com/category/microsoft365copilot/blog/microsoft365copilotblog", "feeds": ["https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-copilot-blog", "https://aka.ms/MTC/RSS-Board-Footer?board.id=microsoft-copilot-blog"], "search": ""},
     {"name": "Power Apps Blog", "folder": "MS", "site": "https://www.microsoft.com/en-us/power-platform/blog/power-apps/", "feeds": ["https://www.microsoft.com/en-us/power-platform/blog/power-apps/feed/", "https://www.microsoft.com/en-us/power-platform/blog/feed/"], "search": "site:microsoft.com/en-us/power-platform/blog"},
     {"name": "Office 365 for IT Pros", "folder": "MS", "site": "https://office365itpros.com/", "feeds": ["https://office365itpros.com/feed/"]},
     {"name": "MSDynamicsWorld", "folder": "MS", "site": "https://msdynamicsworld.com/", "feeds": ["https://msdynamicsworld.com/rss.xml", "https://msdynamicsworld.com/feed"]},
@@ -61,7 +61,6 @@
     {"name": "SQLBI", "folder": "MS", "site": "https://www.sqlbi.com/", "feeds": ["https://www.sqlbi.com/feed/"]},
 
     {"name": "Five Books", "folder": "Read", "site": "https://fivebooks.com/", "feeds": ["https://fivebooks.com/feed/"], "search": ""},
-    {"name": "Major Book Awards", "folder": "Read", "site": "https://www.bookbrowse.com/awards/", "feeds": ["https://www.bookbrowse.com/rss/book_news.xml", "https://www.bookbrowse.com/rss.xml"], "search": ""},
     {"name": "LitHub", "folder": "Read", "site": "https://lithub.com/", "feeds": ["https://lithub.com/feed/"]},
     {"name": "The Atavist", "folder": "Read", "site": "https://magazine.atavist.com/", "feeds": ["https://magazine.atavist.com/feed/", "https://magazine.atavist.com/rss/"]},
     {"name": "Longreads", "folder": "Read", "site": "https://longreads.com/", "feeds": ["https://longreads.com/feed/"]},
@@ -70,11 +69,9 @@
     {"name": "Public Domain Review", "folder": "Read", "site": "https://publicdomainreview.org/", "feeds": ["https://publicdomainreview.org/rss.xml"]},
     {"name": "Standard Ebooks", "folder": "Read", "site": "https://standardebooks.org/", "feeds": ["https://standardebooks.org/feeds/rss/new-releases", "https://standardebooks.org/feeds/atom/new-releases"], "search": ""},
     {"name": "Aeon", "folder": "Read", "site": "https://aeon.co/", "feeds": ["https://aeon.co/feed.rss"]},
-    {"name": "Databaze knih", "folder": "Read", "site": "https://www.databazeknih.cz/", "lang": "cs", "feeds": ["https://www.databazeknih.cz/rss"], "search": ""},
 
     {"name": "NHL", "folder": "Hockey", "site": "https://www.nhl.com/", "feeds": ["https://www.nhl.com/rss/news"]},
     {"name": "iSport.cz", "folder": "Hockey", "site": "https://isport.blesk.cz/hokej", "lang": "cs", "feeds": ["https://isport.blesk.cz/rss/hokej", "https://isport.blesk.cz/rss"], "search": "site:isport.blesk.cz hokej"},
-    {"name": "Hokej.cz", "folder": "Hockey", "site": "https://www.hokej.cz/", "lang": "cs", "feeds": ["https://www.hokej.cz/rss", "https://www.hokej.cz/rss.xml"]},
-    {"name": "Elite Prospects", "folder": "Hockey", "site": "https://www.eliteprospects.com/", "feeds": ["https://www.eliteprospects.com/rss", "https://www.eliteprospects.com/feed"], "search": ""}
+    {"name": "Hokej.cz", "folder": "Hockey", "site": "https://www.hokej.cz/", "lang": "cs", "feeds": ["https://www.hokej.cz/rss", "https://www.hokej.cz/rss.xml"]}
   ]
 }

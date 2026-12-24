@@ -38,6 +38,17 @@ class Parse(unittest.TestCase):
         p = c.parse_page(b'<nav><h2>Menu thing</h2></nav><h2 id="dec">December 2026</h2><h2>Feedback</h2><h3><a href="/n">New model out</a></h3>', None, "https://a.example/log")
         self.assertEqual([i["url"] for i in p], ["https://a.example/log#dec", "https://a.example/n"])
 
+    def test_links_page(self):
+        page = b'<a href="/p/ai-report-card-is-out"><img alt="x"><span>Dec 23, 2026</span><h9>AI report card is out</h9><p>PLUS: many other things that are longer than the title</p></a><a href="/about">About us</a>'
+        got = c.parse_links("/p/")(page, None, "https://a.example/")
+        self.assertEqual([(i["title"], i["url"]) for i in got], [("AI report card is out", "https://a.example/p/ai-report-card-is-out")])
+
+    def test_reason_names_the_real_cause(self):
+        try:
+            c.parse_feed(b"<html><p></html>", None, "https://a.example/")
+        except Exception as e:
+            self.assertNotIn("answered", c.why(e))
+
 
 class Merge(unittest.TestCase):
     def test_undated_heading_never_returns_as_new(self):

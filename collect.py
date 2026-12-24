@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -217,6 +218,26 @@ def parse_page(raw, charset, base):
     return out[:15]
 
 
+def parse_links(part):
+    """For a page with neither feed nor headings: its links to articles, told by a part of their address."""
+    def parser(raw, charset, base):
+        text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", raw.decode(charset or "utf-8", "replace"))
+        found = {}
+        for m in re.finditer(r"(?is)<a\b[^>]*?href\s*=\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", text):
+            url = web_url(html.unescape(m[1]), base)
+            if not url or part not in urllib.parse.urlsplit(url).path:
+                continue
+            slug = words(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1].replace("-", " "))
+            # A card holds a title, a date and a teaser; the title is the piece that matches the address.
+            for piece in re.split(r"<[^>]+>", m[2]):
+                piece = plain(piece)
+                fit = len(words(piece) & slug)
+                if fit and fit > found.get(clean_url(url), (0,))[0]:
+                    found[clean_url(url)] = (fit, piece)
+        return [{"title": t, "url": u, "date": None, "text": "", "by": ""} for u, (fit, t) in found.items()][:15]
+    return parser
+
+
 def search_url(src):
     q = src.get("search")
     if q == "":
@@ -228,7 +249,7 @@ def search_url(src):
 
 
 def why(e):
-    code = getattr(e, "code", None)
+    code = e.code if isinstance(e, urllib.error.HTTPError) else None
     return f"answered {code}" if code else (str(getattr(e, "reason", "")) or str(e) or type(e).__name__)[:80]
 
 
@@ -252,7 +273,7 @@ def read_source(src):
         if got:
             return got, "feed", tried
     if src.get("page"):
-        got = attempt(src["page"], parse_page)
+        got = attempt(src["page"], parse_links(src["links"]) if src.get("links") else parse_page)
         if got:
             return got, "page", tried
     named = attempt(src["site"], find_feeds) or []
