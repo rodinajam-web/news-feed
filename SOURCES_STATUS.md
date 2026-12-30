@@ -1,58 +1,58 @@
 # Sources
 
-Checked 2026-12-29 18:46 UTC: 60 of 60 answered.
+Checked 2026-12-30 15:33 UTC: 59 of 60 answered.
 
 | Folder | Source | State | Read from | Items |
 |---|---|---|---|---|
 | News | Google News | ok | feed | 100 |
-| News | BBC | ok | feed | 78 |
+| News | BBC | ok | feed | 85 |
 | News | Axios | ok | feed | 30 |
-| News | Axios World | ok | Google News | 2 |
-| News | Semafor | ok | feed | 27 |
-| News | POLITICO Europe | ok | Google News | 30 |
+| News | Axios World | no answer since 2026-12-29T18:46:26Z | - | 2 |
+| News | Semafor | ok | feed | 30 |
+| News | POLITICO Europe | ok | Google News | 32 |
 | News | Bloomberg Europe | ok | feed | 50 |
-| News | The Information | ok | feed | 22 |
-| News | New York Post | ok | feed | 82 |
+| News | The Information | ok | feed | 30 |
+| News | New York Post | ok | feed | 100 |
 | News | War on the Rocks | ok | feed | 3 |
-| News | The Insider | ok | feed | 9 |
-| News | Meduza | ok | feed | 40 |
+| News | The Insider | ok | feed | 13 |
+| News | Meduza | ok | feed | 39 |
 | News | Bellingcat | ok | feed | 2 |
 | News | OCCRP | ok | feed | 2 |
-| News | Kyiv Independent | ok | feed | 32 |
+| News | Kyiv Independent | ok | feed | 30 |
 | News | Rest of World | ok | feed | 2 |
-| CZ | Blesk | ok | feed | 89 |
-| CZ | eXtra.cz | ok | feed | 31 |
-| CZ | Denik N | ok | feed | 30 |
+| CZ | Blesk | ok | feed | 96 |
+| CZ | eXtra.cz | ok | feed | 41 |
+| CZ | Denik N | ok | feed | 37 |
 | CZ | Respekt | ok | feed | 30 |
-| CZ | iROZHLAS | ok | feed | 78 |
-| CZ | investigace.cz | ok | feed | 3 |
-| CZ | Seznam Zpravy | ok | feed | 86 |
+| CZ | iROZHLAS | ok | feed | 84 |
+| CZ | investigace.cz | ok | feed | 4 |
+| CZ | Seznam Zpravy | ok | feed | 90 |
 | AI | One Useful Thing | ok | feed | 2 |
-| AI | Superhuman AI | ok | page | 8 |
+| AI | Superhuman AI | ok | page | 9 |
 | AI | Simon Willison | ok | feed | 30 |
 | AI | Claude changelog | ok | page | 15 |
 | AI | Artificial Analysis | ok | page | 12 |
 | AI | Latent Space | ok | feed | 20 |
-| Tech | Ars Technica | ok | feed | 11 |
+| Tech | Ars Technica | ok | feed | 13 |
 | Tech | TechCrunch | ok | feed | 30 |
 | Tech | CzechCrunch | ok | feed | 30 |
 | Tech | Stratechery | ok | feed | 2 |
-| Tech | Semafor Technology | ok | Google News | 9 |
+| Tech | Semafor Technology | ok | Google News | 8 |
 | Tech | User Mag | ok | feed | 2 |
-| Tech | Techmeme | ok | feed | 33 |
-| Tech | 404 Media | ok | feed | 4 |
-| Tech | Hacker News | ok | feed | 69 |
+| Tech | Techmeme | ok | feed | 52 |
+| Tech | 404 Media | ok | feed | 5 |
+| Tech | Hacker News | ok | feed | 56 |
 | Tech | Lupa.cz | ok | feed | 13 |
 | MS | Microsoft 365 Roadmap | ok | feed | 30 |
 | MS | Microsoft 365 Copilot Blog | ok | feed | 11 |
 | MS | Power Apps Blog | ok | feed | 2 |
-| MS | Office 365 for IT Pros | ok | feed | 9 |
+| MS | Office 365 for IT Pros | ok | feed | 8 |
 | MS | MSDynamicsWorld | ok | feed | 30 |
 | MS | Copilot Studio - What's new | ok | page | 14 |
 | MS | Matthew Devaney | ok | feed | 3 |
 | MS | M365 Message Center archive | ok | feed | 30 |
-| MS | SQLBI | ok | feed | 6 |
-| Read | Five Books | ok | feed | 11 |
+| MS | SQLBI | ok | feed | 7 |
+| Read | Five Books | ok | feed | 12 |
 | Read | LitHub | ok | feed | 11 |
 | Read | The Atavist | ok | feed | 2 |
 | Read | Longreads | ok | feed | 30 |
@@ -61,15 +61,16 @@ Checked 2026-12-29 18:46 UTC: 60 of 60 answered.
 | Read | Public Domain Review | ok | feed | 7 |
 | Read | Standard Ebooks | ok | feed | 12 |
 | Read | Aeon | ok | feed | 20 |
-| Hockey | NHL | ok | Google News | 59 |
-| Hockey | iSport.cz | ok | feed | 60 |
-| Hockey | Hokej.cz | ok | Google News | 93 |
+| Hockey | NHL | ok | Google News | 76 |
+| Hockey | iSport.cz | ok | feed | 56 |
+| Hockey | Hokej.cz | ok | Google News | 69 |
 
 ## What did not answer
 
 - Axios World: answered 404 (https://api.axios.com/feed/world)
 - Axios World: answered 404 (https://www.axios.com/feeds/feed/world.rss)
 - Axios World: answered 403 (https://www.axios.com/world)
+- Axios World: no items (https://news.google.com/rss/search?q=site%3Aaxios.com/world%20when%3A3d&hl=en-US&gl=US&ceid=US:en)
 - POLITICO Europe: answered 403 (https://www.politico.eu/feed/)
 - Artificial Analysis: answered 404 (https://artificialanalysis.ai/feed.xml)
 - Artificial Analysis: answered 404 (https://artificialanalysis.ai/rss.xml)
